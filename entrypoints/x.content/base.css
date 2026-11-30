@@ -140,6 +140,8 @@ html {
   --rx-read-size: 14px;
   --rx-read-lh: 21px;
   --rx-read-track: -0.004em;
+  /* How long a post's lines run (tune: line width). */
+  --rx-measure: 31em;
   --rx-row-py: 22px;
   --rx-row-px: 22px;
   /* The one gutter: where avatars, tabs and page titles start, measured from
@@ -159,6 +161,9 @@ html {
   --rx-glass: color-mix(in srgb, var(--rx-bg) 74%, transparent);
   --rx-glass-filter: blur(20px) saturate(1.4);
   --rx-glass-edge: inset 0 0 0 1px color-mix(in srgb, var(--rx-ink) 9%, transparent), inset 0 1px 0 color-mix(in srgb, var(--rx-ink) 6%, transparent);
+}
+html[data-rx-lines='full'] {
+  --rx-measure: none;
 }
 html[data-rx-system='mono'] {
   --rx-sys: var(--rx-mono);
@@ -492,9 +497,26 @@ html[data-rx-scroll='down']:not([data-rx-route='chat']) [data-rx-header] {
   animation: rx-pop 0.34s var(--rx-ease);
 }
 
-/* Type finishing: no one-word last lines, balanced titles. */
-:is(article [dir='auto'].whitespace-pre-wrap, [data-testid='tweetText']) {
-  text-wrap: pretty;
+/* Fill each line before wrapping. Pretty wrapping can move a whole word down
+ * to keep the last word company, even when there's room for it. */
+article [dir='auto'].whitespace-pre-wrap,
+article [data-testid='tweetText'],
+[data-rx-trbody] {
+  text-wrap-style: auto;
+  overflow-wrap: anywhere;
+}
+:is(article [dir='auto'].whitespace-pre-wrap, article [data-testid='tweetText'], [data-rx-trbody])[lang] {
+  hyphens: auto;
+  hyphenate-limit-chars: 7 3 3;
+}
+:is(article [dir='auto'].whitespace-pre-wrap, article [data-testid='tweetText'], [data-rx-trbody])[lang]:is(:lang(zh), :lang(ja), :lang(ko)) {
+  text-align: justify !important;
+  text-align-last: start;
+  text-autospace: normal;
+  hyphens: manual;
+}
+:is(article [dir='auto'].whitespace-pre-wrap, article [data-testid='tweetText'], [data-rx-trbody]) :is(a, code, pre) {
+  hyphens: manual;
 }
 :is(main h1, main h2, [data-testid='primaryColumn'] h2) {
   text-wrap: balance;

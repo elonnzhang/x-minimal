@@ -25,6 +25,30 @@ body {
 }
 
 /* ── Layout: one column ── */
+/* Its width (tune: timeline width, a percent the script sets inline as
+ * --rx-col-pct). The rail never moves: a wider or narrower column keeps the
+ * 640px column's left edge (the window's middle less 320px, or 32px right of
+ * the rail once the rail stops 28px in) and grows to the right. The percent
+ * is of the room from that edge to the window's (the whole window below
+ * 1000px, where the rail is hidden), so 100% fills it. Pages with a layout of
+ * their own keep 640px, where their sums start. */
+html {
+  --rx-column: 640px;
+  --rx-col-left: max(236px, calc(50vw - 320px));
+}
+html[data-rx-column='pct'] { --rx-column: calc((100vw - var(--rx-col-left)) * var(--rx-col-pct, 100) / 100); }
+@media (max-width: 999px) {
+  html[data-rx-column='pct'] { --rx-column: calc(100vw * var(--rx-col-pct, 100) / 100); }
+}
+html:is([data-rx-route='chat'], [data-rx-route='settings'], [data-rx-wide]) {
+  --rx-column: 640px;
+}
+@media (min-width: 1000px) {
+  html[data-rx-column='pct']:not([data-rx-route='chat']):not([data-rx-route='settings']):not([data-rx-wide]):not(#rx) main[role='main'] {
+    align-items: flex-start !important;
+    padding-left: var(--rx-col-left) !important;
+  }
+}
 @media (min-width: 1000px) {
   header[role='banner'] {
     display: none !important;
@@ -34,7 +58,7 @@ main[role='main'] {
   align-items: center !important;
 }
 main[role='main'] > div {
-  width: min(640px, 100%) !important;
+  width: min(var(--rx-column), 100%) !important;
   max-width: 100% !important;
 }
 [data-rx-colwrap] {
@@ -42,7 +66,7 @@ main[role='main'] > div {
 }
 [data-testid='primaryColumn'] {
   width: 100% !important;
-  max-width: 640px !important;
+  max-width: var(--rx-column) !important;
   border-inline: 0 !important;
 }
 [data-testid='sidebarColumn'] {
@@ -2083,10 +2107,17 @@ article [data-testid='User-Name'] [data-testid='icon-verified'] {
   align-self: center;
 }
 
-/* Reading measure: about 68 characters, and no one-word last lines. */
 main article:not([data-rx-focal]) [data-testid='tweetText'] {
-  max-width: 31em;
-  text-wrap: pretty;
+  max-width: var(--rx-measure);
+}
+/* Notification posts and their quotes wrap within their own text columns. */
+html[data-rx-route='notifications'] main,
+html[data-rx-route='timeline'] main {
+  --rx-measure: none;
+}
+/* Thread replies use the space beside their avatars, just like the opened post. */
+html[data-rx-route='status'] main article:not([data-rx-focal]) :is([data-testid='tweetText'], [data-rx-trbody]):not([data-rx-quote] *) {
+  --rx-measure: none;
 }
 
 /* Quotes step down a level: a footnote, not a second post. No face, the
@@ -2252,9 +2283,7 @@ html:not(#rx) [data-rx-trbody] {
   letter-spacing: var(--rx-read-track);
   color: var(--rx-ink);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-width: 31em;
-  text-wrap: pretty;
+  max-width: var(--rx-measure);
 }
 html:not(#rx) [data-rx-trnote] {
   margin-top: 6px;
@@ -4448,16 +4477,10 @@ html:not(#rx) [data-testid='primaryColumn'] [role='tab'] [dir] span > span:not(:
   display: none !important;
 }
 
-/* The reply box under an opened post holds its full height from the first
- * frame: X grows it over several frames as its tools arrive, and every reply
- * below slid down 40px while it did. */
+/* Reserve room before the reply tools arrive. A recipient row or a multiline
+ * draft can need more space, even after the editor loses focus. */
 html[data-rx-route='status']:not(#rx) main [data-testid='inline_reply_offscreen'] {
   min-height: 104px;
-}
-/* …and no taller until you write in it (X overshoots by 8px on the way). */
-html[data-rx-route='status']:not(#rx) main [data-testid='inline_reply_offscreen']:not(:focus-within) {
-  max-height: 104px;
-  overflow: clip;
 }
 
 /* Your own profile: X holds a 66px spinner under the header while it fetches

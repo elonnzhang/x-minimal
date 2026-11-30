@@ -30,8 +30,8 @@ Open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and
 
 ## What it does
 
-- Layout: one 640px column and a text rail (`home`, `explore`, `notifications`, `chat`, `bookmarks`, `profile`).
-- Type: your system's own sans throughout (San Francisco on a Mac, Segoe UI on Windows). X–Minimal bundles and downloads no fonts. Interface labels are lowercase; names and what people wrote keep their case.
+- Layout: one column (640px, or wider in tune) and a text rail (`home`, `explore`, `notifications`, `chat`, `bookmarks`, `profile`).
+- Type: your system's own sans throughout (San Francisco on a Mac, Segoe UI on Windows), or fonts installed on your computer that you name in tune. X–Minimal bundles and downloads no fonts. Interface labels are lowercase; names and what people wrote keep their case.
 - Posts: 32px avatars on one gutter and text on another. The action row is a gray line of words and counts (`reply 4 · repost 2 · like 118`), with your own likes and reposts in the accent. Quoted posts are blockquotes with a rule on the left.
 - Post pages: the opened post is set larger, its date line carries the view count, and replies by the author are tagged. "@grok is this true" and emoji-only replies are folded behind one line you can open.
 - Home: opens on For you (or Following) with the tab bar hidden. In Following, a line marks where you stopped reading.
@@ -58,7 +58,10 @@ All of these are under `tune` in the rail, or type a few letters of a setting's 
 | theme | dark · light · auto | Auto follows your system's light or dark mode. Dark and light set X's display setting in this browser (its `night_mode` cookie) so X draws the page that way. |
 | post font | sans · mono · x default | What posts are set in: your system's sans, its mono, or X's own font. |
 | post text size | 14 · 12 to 17 | In px. Mono is scaled to look the same size. |
+| timeline width | 640px · 60% to 100% | A slider: the column grows to the right from where the 640px column starts (the rail stays put), and the percent is of the room up to the window's right edge, so 100% fills it and it keeps its proportion as the window is resized. Reset puts it back at 640px. It never goes under the rail: when the window is too narrow it shrinks to fit. Chat, settings, analytics and dialogs keep their own widths. Classic X only. |
+| line width | reading · full | Feed posts use a reading width of about 68 characters (31 in Chinese or Japanese) or the full column. Thread replies and notification posts use the available width beside the avatar. Quotes in notifications wrap to the inside of the card. |
 | details font | sans · mono | Handles, times, counts, tabs and menus. |
+| font family | system sans · any fonts you type | Fonts installed on your computer, by name, a comma between them (`Inter`, or `Inter, LXGW WenKai` for Latin in one and Chinese in the other), used everywhere the system's sans would be: posts, details, the rail and the palette. Mono and x default keep their own faces. Leave it empty for the system's sans. |
 | labels | lowercase · as x writes | Menus, tabs and buttons only. Names and posts never change. |
 | spacing | airy · compact | Room between posts. |
 
@@ -108,7 +111,7 @@ All of these are under `tune` in the rail, or type a few letters of a setting's 
 
 ### Always on
 
-- One 640px column with a 16px gutter. Avatars are 32px, and text starts at 60px on every page.
+- One column (640px unless tune says otherwise) with a 16px gutter. Avatars are 32px, and text starts at 60px on every page.
 - A text rail in place of X's icon sidebar, and no right sidebar.
 - Actions as words (`reply · repost · like · save · share`) with counts beside them.
 - X Chat, settings, lists, search, notifications, bookmarks, the composer, and the photo and video viewers in the same type and hairlines.

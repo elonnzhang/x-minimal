@@ -3,7 +3,7 @@ import classicCss from './classic.css?inline';
 import nextCss from './next.css?inline';
 import chatCss from './chat.css?inline';
 import callsCss from './calls.css?inline';
-import { DEFAULTS, KEY, sanitize, type Settings } from '../../lib/settings';
+import { DEFAULTS, KEY, fontStack, sanitize, type Settings } from '../../lib/settings';
 import { mountUi, type Person, type Ui } from './ui';
 import { capture, issueUrl } from './capture';
 import { measure, timed } from './perf';
@@ -249,6 +249,14 @@ export default defineContentScript({
       html.style.setProperty('--rx-read-size', `${size}px`);
       html.style.setProperty('--rx-read-lh', `${Math.round(size * (s.face === 'mono' ? 1.62 : 1.53))}px`);
       html.dataset.rxSystem = s.system;
+      // (Not data-rx-measure: test builds leave the lag report there.)
+      html.dataset.rxLines = s.measure;
+      html.dataset.rxColumn = s.column ? 'pct' : '640';
+      if (s.column) html.style.setProperty('--rx-col-pct', String(s.column));
+      else html.style.removeProperty('--rx-col-pct');
+      // A font named in tune takes the sans's place everywhere the sans is used (the chat's shadow root inherits it).
+      if (s.font) html.style.setProperty('--rx-sans', fontStack(s.font));
+      else html.style.removeProperty('--rx-sans');
       html.dataset.rxHometabs = s.homeTabs;
       toggleAttr('data-rx-keep', s.keep);
       html.dataset.rxCounts = s.counts;
@@ -492,6 +500,7 @@ export default defineContentScript({
       // which keeps its marks (it used to be re-read as if it were a new page).
       if (/^\/[A-Za-z0-9_]{1,15}\/(photo|header_photo)\/?$/.test(p)) return 'modal';
       if (p.startsWith('/notifications')) return 'notifications';
+      if (/^\/i\/timeline\/?$/.test(p)) return 'timeline'; // The “Posts” list opened from a new-posts notification.
       if (p.startsWith('/explore') || p.startsWith('/search') || p.startsWith('/i/trends')) return 'explore';
       // "Send via chat" from a post's share menu: a dialog over the page you are on.
       if (p.startsWith('/messages/compose')) return 'modal';
@@ -2334,7 +2343,8 @@ export default defineContentScript({
     // Feeds only offer X's translation for some languages. A post in another
     // language with no offer gets a plain "translate" in its action row; it
     // opens the post, where X's "Translate post" is clicked for you.
-    const myLang = (html.lang || navigator.language || 'en').slice(0, 2).toLowerCase();
+    const targetLang = html.lang || navigator.language || 'en';
+    const myLang = targetLang.toLowerCase().split('-')[0]!;
     function offerTranslate(art: Element): boolean {
       // (An opened post too: X does not offer its own translation for every
       // language there. If X's line does turn up, this word is taken away.)
@@ -2348,7 +2358,7 @@ export default defineContentScript({
       const letters = text.replace(/[\s\d\p{P}\p{S}]/gu, '');
       const nonLatin = letters.replace(/[\p{Script=Latin}]/gu, '').length;
       const sure = letters.length > 0 && (nonLatin / letters.length > 0.3 || (myLang !== 'en' ? letters.length > 20 : letters.length > 60 && /[^\x00-\x7f]/.test(letters)));
-      const foreign = sure && !!lang && !/^(und|zxx|q)/.test(lang) && lang.slice(0, 2) !== myLang;
+      const foreign = sure && !!lang && !/^(und|zxx|q)/.test(lang) && lang.split('-')[0] !== myLang;
       const offered = [...art.querySelectorAll('[data-rx-meta]')].some((m) => /translat|show original/i.test(m.textContent ?? ''));
       if (!foreign || offered) {
         has?.remove();
@@ -2740,7 +2750,8 @@ export default defineContentScript({
               const k = el.cloneNode(true) as Element;
               if (el.tagName === 'A') codeLinks.set(k, el as HTMLElement);
               toks.push(k);
-            } else walk(el);
+            } else if (el.tagName === 'BR') toks.push('\n');
+            else walk(el);
           }
         }
       };
@@ -2850,7 +2861,7 @@ export default defineContentScript({
             'x-csrf-token': ct0,
             'x-twitter-active-user': 'yes',
             'x-twitter-auth-type': 'OAuth2Session',
-            'x-twitter-client-language': myLang,
+            'x-twitter-client-language': targetLang,
           },
         });
         if (__E2E__) html.dataset.rxTrDebug = String(r.status);
@@ -2943,7 +2954,18 @@ export default defineContentScript({
           box.dataset.rxFor = id;
           const body = document.createElement('div');
           body.setAttribute('data-rx-trbody', '');
-          body.textContent = tr.text;
+          body.lang = targetLang;
+          // X returns plain text. Keep web addresses as text and wrap them without dictionary hyphens.
+          const parts = tr.text.split(/(\b(?:https?:\/\/|www\.)\S+)/gi);
+          parts.forEach((part, i) => {
+            if (i % 2 === 0) body.append(part);
+            else {
+              const url = document.createElement('span');
+              url.style.hyphens = 'manual';
+              url.textContent = part;
+              body.append(url);
+            }
+          });
           const note = document.createElement('div');
           note.setAttribute('data-rx-trnote', '');
           note.textContent = tr.from ? `translated from ${tr.from.toLowerCase()} · ` : 'translated · ';

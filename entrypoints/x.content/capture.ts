@@ -68,7 +68,7 @@ export async function capture(ctx: Ctx, mode: 'copy' | 'send' | 'report' = 'copy
       // the extension was reloaded under this tab
     }
     const ua = /(Edg|OPR|Chrome)\/[\d.]+/.exec(navigator.userAgent)?.[0] ?? 'browser';
-    lines.push(`x-minimal report · v${version} · ${ua} · ${navigator.platform} · names, text and links removed`, `settings ${JSON.stringify(ctx.settings)}`);
+    lines.push(`x-minimal report · v${version} · ${ua} · ${navigator.platform} · names, text and links removed`, `settings ${JSON.stringify(redactFont(ctx.settings))}`);
   }
   lines.push(
     `x-minimal capture · ${redact ? safePath(location.pathname) : location.pathname.replace(/\d{6,}/g, '#')} · app=${ctx.app} route=${ctx.route} · ${innerWidth}x${innerHeight}`,
@@ -254,4 +254,9 @@ function safeValue(name: string, v: string) {
   if (name === 'data-rx-alias') return '…';
   if (SAFE_RX.has(name) && /^[a-z0-9 _-]{0,32}$/i.test(v) && !/\d{5}/.test(v)) return v;
   return `‹${v.length}›`;
+}
+
+/** A font's name says what someone has installed: a report only says whether one is set. */
+function redactFont(s: unknown) {
+  return s && typeof s === 'object' && 'font' in s ? { ...s, font: (s as { font: unknown }).font ? '(set)' : '' } : s;
 }

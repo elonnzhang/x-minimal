@@ -13,6 +13,14 @@ export type Settings = {
   readSize: '12' | '13' | '14' | '15' | '16' | '17';
   /** Handles, times, counts, tabs, actions: one face with the text, or mono. */
   system: 'sans' | 'mono';
+  /** How long a post's lines run: a reading measure (31em, about 68 Latin characters or 31 CJK ones), or the column's full width. */
+  measure: 'read' | 'full';
+  /** The timeline's width on classic X, as a share of the room right of where the 640px column starts (60 to 100, in percent; 100 reaches the window's edge), or 0 for the
+   * standing 640px. It grows to the right from the 640px column's left edge; the rail stays put. Pages with their own layout (chat, settings, analytics) and dialogs keep theirs. */
+  column: number;
+  /** Fonts on this computer, by name, a comma between them, in place of the system's sans wherever the sans is used: posts and
+   * details (unless they're mono or X's font), the rail and the palette. Empty: the system's sans. */
+  font: string;
   /** Engagement numbers in the feed. A post's own page always shows them in full. */
   counts: 'off' | 'hover' | 'on';
   avatars: 'color' | 'mono' | 'off';
@@ -63,6 +71,9 @@ export const DEFAULTS: Settings = {
   face: 'sans',
   readSize: '14',
   system: 'sans',
+  measure: 'read',
+  column: 0,
+  font: '',
   counts: 'on',
   avatars: 'color',
   banner: 'off',
@@ -128,6 +139,9 @@ export function sanitize(raw: unknown): Settings {
   }
   // v10: the serif reading face is gone (sans · mono · x).
   if (!['sans', 'mono', 'x'].includes(s.face)) s.face = 'sans';
+  s.font = cleanFont(s.font);
+  // A whole percent from 60 to 100, or 0 (640px): the page's own storage can hold anything.
+  s.column = Number.isFinite(s.column) && s.column > 0 ? Math.min(100, Math.max(60, Math.round(s.column))) : 0;
   s.v = 10;
   return s;
 }
@@ -137,6 +151,7 @@ export const CHOICES = {
   face: ['sans', 'mono', 'x'],
   readSize: ['12', '13', '14', '15', '16', '17'],
   system: ['sans', 'mono'],
+  measure: ['read', 'full'],
   counts: ['off', 'hover', 'on'],
   avatars: ['color', 'mono', 'off'],
   banner: ['full', 'slim', 'off'],
@@ -152,3 +167,21 @@ export const CHOICES = {
   boosted: ['hide', 'show'],
   chat: ['stacked', 'bubbles'],
 } as const;
+
+/** Font names as typed, a comma between them (`Inter, LXGW WenKai`): each name keeps only letters, digits, spaces,
+ * dots, dashes and underscores, nothing that could end the CSS string it's set in (no quotes or backslashes). Up to
+ * six names. The page's own storage can be written by anyone. */
+export function cleanFont(v: string) {
+  return v
+    .split(',')
+    .map((n) => n.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 64))
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(', ');
+}
+
+/** The sans stack for the typed fonts: each in turn (the first that has a character draws it, so a Latin font then
+ * a CJK one sets each script in its own), then the system's sans for anything none of them has. */
+export function fontStack(font: string) {
+  return `${font.split(', ').map((n) => `"${n}"`).join(', ')}, system-ui, sans-serif`;
+}

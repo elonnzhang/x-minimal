@@ -1,4 +1,4 @@
-import { CHOICES, DEFAULTS, type Settings } from '../../lib/settings';
+import { CHOICES, DEFAULTS, cleanFont, fontStack, type Settings } from '../../lib/settings';
 
 // The build's version, for the palette's last line.
 const VERSION = (() => {
@@ -50,6 +50,10 @@ type Cmd = {
   run?: () => void;
   key?: keyof Settings;
   options?: readonly string[];
+  /** Tune only: a setting typed in the palette's own field (the font family) rather than chosen. */
+  text?: true;
+  /** Tune only: a number set on a slider, [min, max, step] (the timeline width, in percent). */
+  range?: readonly [number, number, number];
   note?: string;
   /** Tune only: the sub-heading it sits under, and on-screen names for options. */
   section?: string;
@@ -59,7 +63,7 @@ type Cmd = {
 // Tune, in the order you would go through it: how the page looks, then posts,
 // replies, home, profiles, chat, and the master switch. `show` is what an
 // option is called on screen where the stored word alone would not say it.
-type Tune = { section: string; key: keyof Settings; label: string; options: readonly string[]; note: string; show?: Record<string, string> };
+type Tune = { section: string; key: keyof Settings; label: string; options?: readonly string[]; text?: true; range?: readonly [number, number, number]; note: string; show?: Record<string, string> };
 const ONOFF = ['on', 'off'] as const;
 // X's verified mark, as X draws it.
 const VERIFIED =
@@ -68,7 +72,10 @@ const TUNE: Tune[] = [
   { section: 'look', key: 'ground', label: 'theme', options: CHOICES.ground, show: { ink: 'dark', paper: 'light' }, note: 'dark or light; auto follows your system' },
   { section: 'look', key: 'face', label: 'post font', options: CHOICES.face, show: { x: 'x default' }, note: 'your system’s sans, its mono, or x’s own font' },
   { section: 'look', key: 'readSize', label: 'post text size', options: CHOICES.readSize, note: 'in px' },
+  { section: 'look', key: 'column', label: 'timeline width', range: [60, 100, 5], note: 'grows to the right; 100% fills the room up to the window’s edge; reset for 640px' },
+  { section: 'look', key: 'measure', label: 'line width', options: CHOICES.measure, show: { read: 'reading', full: 'full' }, note: 'feed posts: reading or full width. Replies and notification posts use the available width.' },
   { section: 'look', key: 'system', label: 'details font', options: CHOICES.system, note: 'handles, times, counts, tabs and menus' },
+  { section: 'look', key: 'font', label: 'font family', text: true, note: 'fonts on this computer, by name, a comma between them, in place of the system’s sans' },
   { section: 'look', key: 'case', label: 'labels', options: CHOICES.case, show: { lower: 'lowercase', x: 'as x writes' }, note: 'menus, tabs and buttons; names and posts never change' },
   { section: 'look', key: 'density', label: 'spacing', options: CHOICES.density, note: 'room between posts' },
 
@@ -235,6 +242,8 @@ export function mountUi(d: Deps): Ui {
   let sel = 0;
   let shown: Cmd[] = [];
   let tuneOnly = false;
+  // Editing the font family: the palette's field holds the font's name until enter saves it or esc puts it back.
+  let fontEdit = false;
   // People matching what is typed, from X's own lookup. They arrive a beat
   // after the local matches; the last answer stays up until the next lands,
   // so the list never empties and refills between keystrokes.
@@ -245,7 +254,7 @@ export function mountUi(d: Deps): Ui {
   function askPeople() {
     clearTimeout(peopleTimer);
     const q = who(input.value);
-    if (tuneOnly || !q) {
+    if (tuneOnly || fontEdit || !q) {
       people = [];
       return;
     }
@@ -284,7 +293,7 @@ export function mountUi(d: Deps): Ui {
       { group: 'debug', label: 'report a popup', note: 'the same for a menu or hover card: choose this, then open it', run: () => { toast('open the menu or hover card: the report is made as it appears'); void d.report('popup').then(toast, (e) => toast(`report failed: ${e}`)); } },
       { group: 'debug', label: 'copy a report', note: 'the same outline, only copied, to send another way', run: () => void d.capture('report').then(toast, (e) => toast(`report failed: ${e}`)) },
     ];
-    const tune: Cmd[] = TUNE.map((t) => ({ group: 'tune', label: t.label, key: t.key, options: t.options, note: t.note, section: t.section, show: t.show }));
+    const tune: Cmd[] = TUNE.map((t) => ({ group: 'tune', label: t.label, key: t.key, options: t.options, text: t.text, range: t.range, hint: t.text ? String(s[t.key]) || 'system sans' : undefined, note: t.note, section: t.section, show: t.show }));
     if (!__DEV__) debug.splice(0, debug.length - 3); // a release keeps the three report tools: nothing personal is copied by them
     const all = [...go, ...act, ...tune, ...debug];
     const query = q.trim().toLowerCase();
@@ -317,7 +326,7 @@ export function mountUi(d: Deps): Ui {
 
   function set(c: Cmd, opt: string) {
     const cur = d.settings()[c.key!];
-    d.save({ [c.key!]: typeof cur === 'boolean' ? opt === 'on' : opt } as Partial<Settings>);
+    d.save({ [c.key!]: typeof cur === 'boolean' ? opt === 'on' : typeof cur === 'number' ? Number(opt) : opt } as Partial<Settings>);
     // Once something has been changed the backdrop clears, so the page
     // shows what the change did.
     scrim.classList.add('peek');
@@ -331,6 +340,12 @@ export function mountUi(d: Deps): Ui {
   let litSec = '';
   let secHold = 0;
   function drawFixed() {
+    if (fontEdit) {
+      secs.hidden = true;
+      keys.hidden = false;
+      keys.innerHTML = '<span>↵ save · esc cancel · a comma between fonts · empty for the system’s sans</span>';
+      return;
+    }
     const bare = tuneOnly && !input.value.trim();
     secs.hidden = !bare;
     keys.hidden = !tuneOnly;
@@ -381,7 +396,30 @@ export function mountUi(d: Deps): Ui {
     input.focus();
   });
 
+  // The timeline width as the slider shows it: the percent it's set to, or, at the standing 640px, what 640px
+  // is of the room it can grow into (right of where the column starts; the whole window under 1000px).
+  const colPct = (v: number) => {
+    const room = innerWidth >= 1000 ? innerWidth - Math.max(236, innerWidth / 2 - 320) : innerWidth;
+    return v || Math.min(100, Math.max(60, Math.round(64000 / room)));
+  };
+  function rangeHtml(c: Cmd) {
+    const [min, max, st] = c.range!;
+    const v = Number(d.settings()[c.key!]);
+    return `<span class="rng"><input type="range" min="${min}" max="${max}" step="${st}" value="${colPct(v)}" aria-label="${esc(c.label)}"><output>${v ? `${v}%` : '640px'}</output></span>`;
+  }
+  // While the slider is dragged the page follows it; the setting is saved when it's let go (saving redraws
+  // the list, which would drop the slider from under the pointer).
+  function previewColumn(p: number) {
+    const h = document.documentElement;
+    h.dataset.rxColumn = 'pct';
+    h.style.setProperty('--rx-col-pct', String(p));
+  }
+
   function step(c: Cmd, dir: 1 | -1) {
+    if (c.range) {
+      const [min, max, st] = c.range;
+      return set(c, String(Math.min(max, Math.max(min, Math.round(colPct(Number(value(c))) / st) * st + dir * st))));
+    }
     const o = c.options!;
     set(c, o[(o.indexOf(value(c)) + dir + o.length) % o.length] ?? o[0]!);
   }
@@ -393,7 +431,38 @@ export function mountUi(d: Deps): Ui {
     return at < 0 ? esc(label) : `${esc(label.slice(0, at))}<mark>${esc(label.slice(at, at + q.length))}</mark>${esc(label.slice(at + q.length))}`;
   }
 
+  function editFont() {
+    fontEdit = true;
+    input.value = d.settings().font;
+    input.placeholder = 'font names, a comma between: Inter, LXGW WenKai';
+    people = [];
+    drawList();
+    input.focus();
+    input.select();
+  }
+  // Back to the font family's row in tune, saved or not.
+  function leaveFont(save: boolean) {
+    if (save) {
+      d.save({ font: cleanFont(input.value) });
+      scrim.classList.add('peek');
+    }
+    fontEdit = false;
+    input.value = '';
+    input.placeholder = tuneOnly ? 'type to find a setting…' : 'go to, search, write, tune…';
+    shown = commands('');
+    sel = Math.max(0, shown.findIndex((c) => c.text));
+    drawList();
+  }
+
   function drawList() {
+    if (fontEdit) {
+      // One row: the name as typed, shown in itself (or the system's sans when empty or missing).
+      const f = cleanFont(input.value);
+      shown = [];
+      drawFixed();
+      list.innerHTML = `<div class="g" data-sec="look">tune · look</div><div class="it sel" data-i="0" data-font role="option"><span class="lab"><span class="nm"><span>font family</span></span><small class="sample" style="font-family: ${esc(f ? fontStack(f) : 'system-ui, sans-serif')}">${f ? esc(f) : 'system sans'} · the quick brown fox jumps over the lazy dog 0123</small></span><span class="hint">save</span></div>`;
+      return;
+    }
     shown = commands(input.value);
     drawFixed();
     sel = Math.min(sel, Math.max(0, shown.length - 1));
@@ -403,10 +472,12 @@ export function mountUi(d: Deps): Ui {
         const title = c.section ? `tune · ${c.section}` : c.group;
         const head = title !== last ? `<div class="g"${c.section ? ` data-sec="${c.section}"` : ''}>${title}</div>` : '';
         last = title;
-        const chg = !!c.options && value(c) !== defVal(c);
-        const right = c.options
+        const chg = !!(c.options || c.text || c.range) && value(c) !== defVal(c);
+        const right = c.range
+          ? `${chg ? '<u class="rs" data-reset>reset</u>' : ''}${rangeHtml(c)}`
+          : c.options
           ? `${chg ? '<u class="rs" data-reset>reset</u>' : ''}<span class="seg">${c.options.map((o) => `<span data-opt="${o}" class="${o === value(c) ? 'on' : ''}">${c.show?.[o] ?? o}</span>`).join('')}</span>`
-          : `<span class="hint">${esc(String(c.hint ?? ''))}</span>`;   // a person's hint is X's text (it can quote display names)
+          : `${c.text && chg ? '<u class="rs" data-reset>reset</u>' : ''}<span class="hint">${esc(String(c.hint ?? ''))}</span>`;   // a person's hint is X's text (it can quote display names)
         const face = c.person ? (c.person.avatar ? `<img class="av" src="${esc(c.person.avatar)}" alt="" width="24" height="24">` : '<span class="av"></span>') : '';
         const lab = c.person ? `<span class="who"><b>${esc(c.label)}</b>${c.person.verified && d.settings().badges !== 'hide' ? `<svg class="vf${d.settings().badges === 'blue' ? ' blue' : ''}" viewBox="0 0 24 24" role="img" aria-label="verified"><path d="${VERIFIED}"/></svg>` : ''}<span>@${esc(c.person.handle)}</span></span>` : `<span class="lab"><span class="nm"><span>${lit(c.label)}</span>${chg ? '<i class="dot" aria-label="changed"></i>' : ''}</span>${c.note ? `<small>${esc(c.note)}</small>` : ''}</span>`;
         return `${head}<div class="it ${c.person ? 'pp ' : ''}${i === sel ? 'sel' : ''}" data-i="${i}" role="option">${face}${lab}${right}</div>`;
@@ -426,6 +497,7 @@ export function mountUi(d: Deps): Ui {
     input.value = q;
     input.placeholder = focus === 'tune' ? 'type to find a setting…' : 'go to, search, write, tune…';
     tuneOnly = focus === 'tune';
+    fontEdit = false;
     pal.classList.toggle('tune', tuneOnly);
     scrim.classList.remove('peek');
     armed = false;
@@ -437,6 +509,7 @@ export function mountUi(d: Deps): Ui {
     requestAnimationFrame(() => input.focus());
   }
   function close() {
+    fontEdit = false;
     scrim.hidden = true;
     input.blur();
   }
@@ -447,13 +520,21 @@ export function mountUi(d: Deps): Ui {
     drawList();
   });
   input.addEventListener('keydown', (e) => {
+    if (fontEdit) {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      leaveFont(e.key === 'Enter');
+      return;
+    }
     const c = shown[sel];
     if (e.key === 'Escape') close();
     else if (e.key === 'ArrowDown') sel = Math.min(sel + 1, shown.length - 1);
     else if (e.key === 'ArrowUp') sel = Math.max(sel - 1, 0);
-    else if (c?.options && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) step(c, e.key === 'ArrowRight' ? 1 : -1);
+    else if ((c?.options || c?.range) && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) step(c!, e.key === 'ArrowRight' ? 1 : -1);
     else if (e.key === 'Enter' && c) {
       if (c.options) step(c, 1);
+      else if (c.range) return void e.preventDefault();
+      else if (c.text) return void (e.preventDefault(), editFont());
       else {
         close();
         c.run?.();
@@ -487,15 +568,40 @@ export function mountUi(d: Deps): Ui {
     }
     const it = t.closest<HTMLElement>('.it');
     if (!it) return;
+    if (fontEdit) {
+      if (it.hasAttribute('data-font')) leaveFont(true);
+      return;
+    }
     const c = shown[Number(it.dataset.i)];
     if (!c) return;
+    if (c.range) {
+      if (t.closest('[data-reset]')) set(c, defVal(c));
+      input.focus();
+      return;
+    }
     const opt = t.closest<HTMLElement>('[data-opt]')?.dataset.opt;
     if (c.options && t.closest('[data-reset]')) set(c, defVal(c));
     else if (c.options) opt ? set(c, opt) : step(c, 1);
+    else if (c.text && t.closest('[data-reset]')) set(c, defVal(c));
+    else if (c.text) editFont();
     else {
       close();
       c.run?.();
     }
+  });
+  list.addEventListener('input', (e) => {
+    const r = e.target as HTMLInputElement;
+    if (r.type !== 'range') return;
+    previewColumn(Number(r.value));
+    r.nextElementSibling!.textContent = `${r.value}%`;
+    scrim.classList.add('peek');
+  });
+  list.addEventListener('change', (e) => {
+    const r = e.target as HTMLInputElement;
+    if (r.type !== 'range') return;
+    const c = shown[Number(r.closest<HTMLElement>('.it')?.dataset.i)];
+    if (c) set(c, r.value);
+    input.focus();
   });
   scrim.addEventListener('mousedown', (e) => {
     if (e.target === scrim) close();
@@ -653,7 +759,11 @@ input::placeholder { color: var(--rx-ink-3); }
 .it:has(.seg):active { background: var(--rx-hover); }
 .lab { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 9px 0; }
 .lab small { font: 400 11.5px/1.35 var(--rx-sys); color: var(--rx-ink-3); }
+.lab small.sample { font-size: 13px; color: var(--rx-ink-2); }
 .it .seg { flex: none; }
+.rng { flex: none; display: flex; align-items: center; gap: 10px; }
+.rng input { width: 168px; margin: 0; accent-color: var(--rx-ink); cursor: pointer; }
+.rng output { min-width: 5ch; text-align: right; font: 400 12.5px/1 var(--rx-sys); color: var(--rx-ink-2); font-variant-numeric: tabular-nums; }
 .hint { font: 400 12.5px/1 var(--rx-sys); color: var(--rx-ink-3); transition: color .06s; }
 .it.sel .hint { color: var(--rx-ink-2); }
 .hint::after { content: '↵'; margin-inline-start: 10px; color: transparent; }
