@@ -11,6 +11,7 @@
 | 正文行宽 | **line width** 独立于时间线宽度。经典版的首页、搜索、书签和个人页可选 `reading`（31em）或 `full`。详情页评论及其译文用足头像旁的空间，评论内的引用卡片遵循行宽设置。通知列表和从“新帖”进入的 `/i/timeline` 使用可用宽度，引用文字在卡片内换行。 | `lib/settings.ts`、`entrypoints/x.content/{ui,index}.ts`、`base.css`、`classic.css` |
 | 多语言换行与翻译 | 正文优先填满当前行。标有中日韩语言的正文两端对齐，段尾和手动换行保留自然长度。带语言标记的英文等正文可按词典断词，链接和代码保留原样。译文携带完整的目标语言标签，译文中的网址允许折行。含反引号代码的帖子在格式化时保留 `<br>`。 | `entrypoints/x.content/base.css`、`classic.css`、`index.ts` |
 | 详情页回复框 | 保留 104px 最小高度，失去焦点后仍可随收件人提示和多行草稿增高，避免工具栏及“回复”按钮底部被裁掉。 | `entrypoints/x.content/classic.css` |
+| 自己帖子的 ⋯ 菜单 | 隐藏动作行浏览量时跳过 `role="menuitem"` 的 `/analytics` 链接。X 的菜单也包在 `role="group"` 里，误隐藏“查看帖子分析”会连同整个菜单一起隐藏，只剩一个挡住后续点击的空框。（2026-12-01） | `entrypoints/x.content/index.ts` |
 | 使用说明与回归测试 | `README.md` 的 Look 表记录三个设置。浏览器回归测试覆盖详情页评论、译文、引用卡片、两个通知入口，以及回到普通信息流后 `reading` / `full` 的切换。 | `README.md`、`tests/reply-width.ts` |
 
 ## 同步上游

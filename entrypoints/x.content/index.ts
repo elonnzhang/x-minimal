@@ -1865,7 +1865,9 @@ export default defineContentScript({
           while (w && w.parentElement && w.parentElement.getAttribute('role') !== 'group') w = w.parentElement;
           if (w && !w.hasAttribute('data-rx-right')) w.setAttribute('data-rx-right', '');
         }
-        for (const a of root.querySelectorAll('[role="group"] a[href$="/analytics"]:not([data-rx-views])')) {
+        // (Not "View post analytics" in your own post's ⋯ menu: X wraps menus in a
+        // role="group" too, and hiding that link's box hid the whole menu.)
+        for (const a of root.querySelectorAll('[role="group"] a[href$="/analytics"]:not([role^="menuitem"]):not([data-rx-views])')) {
           a.setAttribute('data-rx-views', '');
           a.parentElement?.setAttribute('data-rx-hide', 'views');
         }
